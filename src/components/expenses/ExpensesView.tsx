@@ -1049,8 +1049,8 @@ export const ExpensesView: React.FC = () => {
                 <input
                   type="number"
                   required
-                  min="1"
-                  step="50"
+                  min="0.01"
+                  step="any"
                   value={formData.amount}
                   onChange={e => setFormData({ ...formData, amount: parseFloat(e.target.value) || 0 })}
                   className="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 font-mono text-base font-black text-red-600 focus:outline-none focus:border-[#E87524]"
@@ -1227,8 +1227,8 @@ export const ExpensesView: React.FC = () => {
                 <input
                   type="number"
                   required
-                  min="1"
-                  step="50"
+                  min="0.01"
+                  step="any"
                   value={editFormData.amount}
                   onChange={e => setEditFormData({ ...editFormData, amount: parseFloat(e.target.value) || 0 })}
                   className="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 font-mono text-base font-black text-red-600 focus:outline-none focus:border-blue-600"

@@ -927,7 +927,7 @@ export const PosView: React.FC = () => {
                   <input
                     type="number"
                     min={0}
-                    step={10}
+                    step="any"
                     value={deliveryFee}
                     onChange={e => setDeliveryFee(parseFloat(e.target.value) || 0)}
                     className="w-16 px-1.5 py-0.5 rounded border border-[#E9DCCB] text-xs font-bold font-mono text-[#E87524] text-right bg-stone-50"
@@ -1263,6 +1263,7 @@ export const PosView: React.FC = () => {
                   <input
                     type="number"
                     min={totalAmount}
+                    step="any"
                     value={tenderedInput}
                     onChange={e => setTenderedInput(e.target.value)}
                     className="w-full text-base font-black font-mono text-center py-1.5 px-2 bg-white border border-stone-200 rounded text-stone-800 focus:ring-1 focus:ring-[#E87524] focus:outline-none"

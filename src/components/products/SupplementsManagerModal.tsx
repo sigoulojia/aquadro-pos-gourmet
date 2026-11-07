@@ -391,8 +391,8 @@ export const SupplementsManagerModal: React.FC<SupplementsManagerModalProps> = (
                   </span>
                   <input
                     type="number"
-                    min={0.001}
-                    step={selectedIngredient.unit === 'kg' || selectedIngredient.unit === 'L' ? 0.005 : 1}
+                    min={0.0001}
+                    step="any"
                     value={portionQuantity}
                     onChange={e => handlePortionChange(parseFloat(e.target.value) || 0)}
                     className="w-24 px-2 py-1 bg-white border border-[#E9DCCB] rounded text-center text-xs font-mono font-bold text-[#E87524]"
@@ -514,7 +514,7 @@ export const SupplementsManagerModal: React.FC<SupplementsManagerModalProps> = (
                 <input
                   type="number"
                   min={0}
-                  step={5}
+                  step="any"
                   value={purchaseCost}
                   onChange={e => setPurchaseCost(parseFloat(e.target.value) || 0)}
                   className="w-full px-2.5 py-1.5 bg-white border border-[#E9DCCB] rounded-lg text-xs font-mono font-bold text-stone-700"
@@ -528,7 +528,7 @@ export const SupplementsManagerModal: React.FC<SupplementsManagerModalProps> = (
                 <input
                   type="number"
                   min={0}
-                  step={10}
+                  step="any"
                   value={price}
                   onFocus={e => e.target.select()}
                   onChange={e => setPrice(parseFloat(e.target.value) || 0)}
@@ -543,6 +543,7 @@ export const SupplementsManagerModal: React.FC<SupplementsManagerModalProps> = (
                 <input
                   type="number"
                   min={0}
+                  step="any"
                   value={stock}
                   onChange={e => setStock(parseFloat(e.target.value) || 0)}
                   className="w-full px-2.5 py-1.5 bg-white border border-[#E9DCCB] rounded-lg text-xs font-mono font-bold text-stone-800"
@@ -633,7 +634,8 @@ export const SupplementsManagerModal: React.FC<SupplementsManagerModalProps> = (
                                     Portion: 
                                     <input
                                       type="number"
-                                      step={0.005}
+                                      min={0.0001}
+                                      step="any"
                                       value={editPortion}
                                       onChange={e => setEditPortion(parseFloat(e.target.value) || 0)}
                                       className="w-14 px-1 py-0.5 border rounded text-xs font-mono"
@@ -658,6 +660,7 @@ export const SupplementsManagerModal: React.FC<SupplementsManagerModalProps> = (
                             <input
                               type="number"
                               min={0}
+                              step="any"
                               value={editCost}
                               onChange={e => setEditCost(parseFloat(e.target.value) || 0)}
                               className="w-16 px-1.5 py-0.5 border border-[#E9DCCB] rounded text-right text-xs font-mono"
@@ -673,6 +676,7 @@ export const SupplementsManagerModal: React.FC<SupplementsManagerModalProps> = (
                             <input
                               type="number"
                               min={0}
+                              step="any"
                               value={editPrice}
                               onFocus={e => e.target.select()}
                               onChange={e => setEditPrice(parseFloat(e.target.value) || 0)}
@@ -694,6 +698,7 @@ export const SupplementsManagerModal: React.FC<SupplementsManagerModalProps> = (
                             <input
                               type="number"
                               min={0}
+                              step="any"
                               value={editStock}
                               onChange={e => setEditStock(parseFloat(e.target.value) || 0)}
                               className="w-16 px-1.5 py-0.5 border border-[#E9DCCB] rounded text-center text-xs font-mono font-bold"

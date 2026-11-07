@@ -299,10 +299,11 @@ export const InventoryView: React.FC = () => {
     let next = current + delta;
     if (convertTarget.unit === 'kg' || convertTarget.unit === 'L') {
       next = Math.round(next * 1000) / 1000;
+      if (next < 0.005) next = 0.005;
     } else {
       next = Math.round(next * 10) / 10;
+      if (next < 1) next = 1;
     }
-    if (next < 0.001) next = 0.001;
     handleConvertPortionChange(next);
   };
 
@@ -318,6 +319,10 @@ export const InventoryView: React.FC = () => {
     if (!convertTarget) return;
     if (!convertForm.name_fr.trim()) {
       showToast("Veuillez saisir le nom du supplément", "warning");
+      return;
+    }
+    if (!convertForm.portion_quantity || convertForm.portion_quantity <= 0) {
+      showToast("Veuillez saisir une portion valide (> 0)", "warning");
       return;
     }
 
@@ -1952,8 +1957,8 @@ export const InventoryView: React.FC = () => {
                     <div className="relative">
                       <input
                         type="number"
-                        min={0.001}
-                        step={convertTarget.unit === 'kg' || convertTarget.unit === 'L' ? 0.005 : 1}
+                        min={0.0001}
+                        step="any"
                         value={convertForm.portion_quantity}
                         onChange={e => handleConvertPortionChange(parseFloat(e.target.value) || 0)}
                         className="w-24 h-10 px-2 bg-white border-2 border-[#E9DCCB] rounded-xl text-center text-sm font-mono font-black text-[#E87524] focus:border-[#E87524] focus:outline-none shadow-inner"
@@ -2120,6 +2125,7 @@ export const InventoryView: React.FC = () => {
                   <input
                     type="number"
                     min={0}
+                    step="any"
                     value={convertForm.purchase_cost}
                     onChange={e => setConvertForm({ ...convertForm, purchase_cost: parseFloat(e.target.value) || 0 })}
                     className="w-full px-3 py-2 bg-stone-50 border border-[#E9DCCB] rounded-xl text-xs font-mono font-bold text-stone-700"
@@ -2145,7 +2151,7 @@ export const InventoryView: React.FC = () => {
                     <input
                       type="number"
                       min={0}
-                      step={10}
+                      step="any"
                       value={convertForm.price}
                       onFocus={e => e.target.select()}
                       onChange={e => setConvertForm({ ...convertForm, price: parseFloat(e.target.value) || 0 })}

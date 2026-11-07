@@ -827,7 +827,7 @@ export const SettingsView: React.FC = () => {
                   <input
                     type="number"
                     min={0}
-                    step={10}
+                    step="any"
                     value={defaultDeliveryFee}
                     onChange={e => setDefaultDeliveryFee(parseFloat(e.target.value) || 0)}
                     className="w-full p-2 border border-[#E9DCCB] rounded-lg text-sm font-black font-mono text-[#E87524] bg-white focus:ring-2 focus:ring-[#E87524]"
