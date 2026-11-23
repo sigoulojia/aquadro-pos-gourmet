@@ -49,7 +49,10 @@ import {
   User,
   UserPlus,
   AlertTriangle,
-  Send
+  Send,
+  Clock,
+  PauseCircle,
+  Play
 } from "lucide-react";
 
 export interface CartItem extends CheckoutItemInput {
@@ -60,6 +63,23 @@ export interface CartItem extends CheckoutItemInput {
   supplements?: PizzaSupplement[];
   multiParts?: { name: string; price: number; id?: string }[];
   notes?: string;
+}
+
+export interface HeldOrder {
+  id: string;
+  heldAt: string;
+  label: string;
+  itemsCount: number;
+  totalAmount: number;
+  cart: CartItem[];
+  orderType: "SUR_PLACE" | "A_EMPORTER" | "LIVRAISON";
+  tableNumber: string;
+  deliveryCustomerName: string;
+  deliveryPhone: string;
+  deliveryAddress: string;
+  deliveryFee: number;
+  deliveryDriver: string;
+  selectedCustomer: Customer | null;
 }
 
 export const PosView: React.FC = () => {
@@ -107,6 +127,23 @@ export const PosView: React.FC = () => {
   useEffect(() => {
     sessionStorage.setItem("pizzeria_current_cart", JSON.stringify(cart));
   }, [cart]);
+
+  // Commandes en attente (Park/Hold orders)
+  const [heldOrders, setHeldOrders] = useState<HeldOrder[]>(() => {
+    try {
+      const saved = localStorage.getItem("pizzeria_held_orders");
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [showHeldOrdersModal, setShowHeldOrdersModal] = useState<boolean>(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("pizzeria_held_orders", JSON.stringify(heldOrders));
+    } catch {}
+  }, [heldOrders]);
 
   // Modal de paiement
   const [showPayModal, setShowPayModal] = useState<boolean>(false);
@@ -389,6 +426,112 @@ export const PosView: React.FC = () => {
     if (cart.length === 0) return;
     setCart([]);
     showToast("تم إلغاء وتفريغ السلة بنجاح", "info");
+  };
+
+  // Mettre la commande actuelle en attente (Park/Hold current cart)
+  const handleHoldCurrentOrder = () => {
+    if (cart.length === 0) {
+      showToast("السلة فارغة، لا يوجد طلب لحفظه في الانتظار", "warning");
+      return;
+    }
+
+    const orderNumber = heldOrders.length + 1;
+    let label = `Commande #${orderNumber}`;
+    if (orderType === "SUR_PLACE" && tableNumber) {
+      label = `${tableNumber}`;
+    } else if (orderType === "LIVRAISON" && (deliveryCustomerName || deliveryPhone)) {
+      label = `Livraison: ${deliveryCustomerName || deliveryPhone}`;
+    } else if (selectedCustomer?.name) {
+      label = selectedCustomer.name;
+    }
+
+    const newHeldOrder: HeldOrder = {
+      id: `held-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      heldAt: new Date().toISOString(),
+      label,
+      itemsCount: totalItemsCount,
+      totalAmount,
+      cart: [...cart],
+      orderType,
+      tableNumber,
+      deliveryCustomerName,
+      deliveryPhone,
+      deliveryAddress,
+      deliveryFee,
+      deliveryDriver,
+      selectedCustomer
+    };
+
+    setHeldOrders(prev => [newHeldOrder, ...prev]);
+
+    // Réinitialiser le panier courant pour servir le client suivant
+    setCart([]);
+    sessionStorage.removeItem("pizzeria_current_cart");
+    setSelectedCustomer(null);
+    setDeliveryCustomerName("");
+    setDeliveryPhone("");
+    setDeliveryAddress("");
+    setTableNumber("Table 1");
+
+    showToast(`تم وضع الطلب في الانتظار (${label}). يمكنك استقبال الزبون التالي !`, "info");
+  };
+
+  // Reprendre une commande en attente (Restore held order to cart)
+  const handleResumeHeldOrder = (heldOrder: HeldOrder) => {
+    // Si le panier actuel n'est pas vide, on place automatiquement le panier actuel en attente d'abord
+    if (cart.length > 0) {
+      const orderNumber = heldOrders.length + 1;
+      let currentLabel = `Commande #${orderNumber}`;
+      if (orderType === "SUR_PLACE" && tableNumber) {
+        currentLabel = `${tableNumber}`;
+      } else if (orderType === "LIVRAISON" && (deliveryCustomerName || deliveryPhone)) {
+        currentLabel = `Livraison: ${deliveryCustomerName || deliveryPhone}`;
+      } else if (selectedCustomer?.name) {
+        currentLabel = selectedCustomer.name;
+      }
+
+      const currentAsHeld: HeldOrder = {
+        id: `held-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+        heldAt: new Date().toISOString(),
+        label: currentLabel,
+        itemsCount: totalItemsCount,
+        totalAmount,
+        cart: [...cart],
+        orderType,
+        tableNumber,
+        deliveryCustomerName,
+        deliveryPhone,
+        deliveryAddress,
+        deliveryFee,
+        deliveryDriver,
+        selectedCustomer
+      };
+
+      setHeldOrders(prev => [currentAsHeld, ...prev.filter(o => o.id !== heldOrder.id)]);
+    } else {
+      setHeldOrders(prev => prev.filter(o => o.id !== heldOrder.id));
+    }
+
+    // Charger la commande reprise dans le panier actif
+    setCart(heldOrder.cart);
+    setOrderType(heldOrder.orderType);
+    setTableNumber(heldOrder.tableNumber || "Table 1");
+    setDeliveryCustomerName(heldOrder.deliveryCustomerName || "");
+    setDeliveryPhone(heldOrder.deliveryPhone || "");
+    setDeliveryAddress(heldOrder.deliveryAddress || "");
+    setDeliveryFee(heldOrder.deliveryFee || 200);
+    setDeliveryDriver(heldOrder.deliveryDriver || "");
+    setSelectedCustomer(heldOrder.selectedCustomer || null);
+
+    setShowHeldOrdersModal(false);
+    showToast(`تم استرجاع الطلب : ${heldOrder.label} (${heldOrder.itemsCount} عنصر)`, "success");
+  };
+
+  // Supprimer définitivement une commande en attente
+  const handleDeleteHeldOrder = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setHeldOrders(prev => prev.filter(o => o.id !== id));
+    showToast("تم حذف الطلب من قائمة الانتظار", "info");
   };
 
   // Calculs totaux
@@ -844,6 +987,20 @@ export const PosView: React.FC = () => {
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
+                onClick={() => setShowHeldOrdersModal(true)}
+                className={`px-2 py-0.5 rounded-lg text-[10.5px] font-bold flex items-center gap-1 transition-all cursor-pointer shadow-2xs ${
+                  heldOrders.length > 0
+                    ? "bg-amber-500 hover:bg-amber-600 text-white animate-pulse"
+                    : "bg-stone-100 hover:bg-stone-200 text-stone-600 border border-stone-200"
+                }`}
+                title="Commandes en attente (الطلبات المعلقة في الانتظار)"
+              >
+                <Clock className="w-3 h-3" />
+                <span>En attente ({heldOrders.length})</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => {
                   const last = lastReceipt || printerService.getLastReceipt();
                   if (last) {
@@ -964,6 +1121,25 @@ export const PosView: React.FC = () => {
           )}
         </div>
 
+        {/* Alerte si des commandes sont en attente */}
+        {heldOrders.length > 0 && (
+          <div
+            onClick={() => setShowHeldOrdersModal(true)}
+            className="mx-2.5 mt-2 px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 flex items-center justify-between text-xs cursor-pointer transition-all shadow-2xs group"
+          >
+            <div className="flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-amber-600 animate-pulse shrink-0" />
+              <span className="font-bold text-[11px]">
+                {heldOrders.length} commande{heldOrders.length > 1 ? "s" : ""} en attente
+              </span>
+            </div>
+            <span className="text-[10px] font-black text-[#E87524] group-hover:underline flex items-center gap-0.5">
+              <span>Reprendre</span>
+              <span>→</span>
+            </span>
+          </div>
+        )}
+
         {/* Liste des Articles dans la Commande */}
         <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
           {cart.length === 0 ? (
@@ -1075,21 +1251,32 @@ export const PosView: React.FC = () => {
             </span>
           </div>
 
-          <div className="grid grid-cols-4 gap-2 pt-0.5">
+          <div className="grid grid-cols-4 gap-1.5 pt-0.5">
             <button
               onClick={handleCancelOrder}
               disabled={cart.length === 0}
-              className="col-span-1 py-2.5 bg-white hover:bg-red-50 text-stone-500 hover:text-red-700 border border-stone-200 rounded-lg font-bold text-xs flex flex-col items-center justify-center transition-all disabled:opacity-40 cursor-pointer"
-              title="Annuler la commande"
+              className="col-span-1 py-2.5 bg-white hover:bg-red-50 text-stone-500 hover:text-red-700 border border-stone-200 rounded-lg font-bold text-xs flex flex-col items-center justify-center transition-all disabled:opacity-40 cursor-pointer shadow-2xs"
+              title="Annuler et vider la commande"
             >
               <Trash2 className="w-3.5 h-3.5 mb-0.5" />
               <span className="text-[9px]">Annuler</span>
             </button>
 
             <button
+              type="button"
+              onClick={handleHoldCurrentOrder}
+              disabled={cart.length === 0}
+              className="col-span-1 py-2.5 bg-white hover:bg-amber-50 text-stone-600 hover:text-amber-800 border border-stone-200 hover:border-amber-300 rounded-lg font-bold text-xs flex flex-col items-center justify-center transition-all disabled:opacity-40 cursor-pointer shadow-2xs"
+              title="Mettre la commande en attente (حفظ الطلب مؤقتاً في الانتظار والبدء بزبون آخر)"
+            >
+              <PauseCircle className="w-3.5 h-3.5 mb-0.5 text-amber-600" />
+              <span className="text-[9px] font-bold">En attente</span>
+            </button>
+
+            <button
               onClick={handleStartCheckout}
               disabled={cart.length === 0}
-              className="col-span-3 py-2.5 bg-[#E87524] hover:bg-[#D46317] active:bg-[#B9362B] text-white rounded-lg font-black text-sm flex items-center justify-center gap-1.5 shadow-sm transition-all disabled:opacity-40 active:scale-[0.99] cursor-pointer"
+              className="col-span-2 py-2.5 bg-[#E87524] hover:bg-[#D46317] active:bg-[#B9362B] text-white rounded-lg font-black text-sm flex items-center justify-center gap-1.5 shadow-sm transition-all disabled:opacity-40 active:scale-[0.99] cursor-pointer"
             >
               <CheckCircle className="w-4 h-4" />
               <span>ENCAISSER ({CurrencyUtil.formatDZD(totalAmount)})</span>
@@ -1574,6 +1761,208 @@ export const PosView: React.FC = () => {
                 className="px-4 py-1.5 rounded-lg bg-stone-200 hover:bg-stone-300 text-stone-700 font-bold text-xs"
               >
                 إغلاق
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal des commandes en attente (Parked / Held Orders) */}
+      {showHeldOrdersModal && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl shadow-2xl border border-stone-200 max-w-xl w-full flex flex-col max-h-[85vh] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            {/* Header */}
+            <div className="px-5 py-4 border-b border-stone-200 bg-stone-50/80 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-700 shadow-2xs">
+                  <PauseCircle className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-base text-stone-900 flex items-center gap-2">
+                    <span>Commandes en attente</span>
+                    <span className="text-xs font-normal text-stone-500">(طلبات في الانتظار)</span>
+                    {heldOrders.length > 0 && (
+                      <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-500 text-white">
+                        {heldOrders.length}
+                      </span>
+                    )}
+                  </h3>
+                  <p className="text-xs text-stone-500 mt-0.5">
+                    Mettez un panier en pause pour servir un autre client, puis reprenez-le en 1 clic.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowHeldOrdersModal(false)}
+                className="p-2 rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-100 transition-colors"
+                title="Fermer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Quick Action: Hold current active cart if not empty */}
+            {cart.length > 0 && (
+              <div className="px-5 py-3 bg-amber-50/70 border-b border-amber-200/80 flex items-center justify-between gap-3">
+                <div className="text-xs text-amber-900">
+                  <div className="font-bold flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span>Commande active actuellement au panier</span>
+                  </div>
+                  <div className="text-[11px] text-amber-700 mt-0.5">
+                    {totalItemsCount} article{totalItemsCount > 1 ? "s" : ""} • Total : <strong>{CurrencyUtil.formatDZD(totalAmount)}</strong>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleHoldCurrentOrder();
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs shrink-0 transition-all cursor-pointer"
+                >
+                  <PauseCircle className="w-4 h-4" />
+                  <span>Mettre en attente</span>
+                </button>
+              </div>
+            )}
+
+            {/* Body: List of held orders */}
+            <div className="p-5 overflow-y-auto flex-1 space-y-3">
+              {heldOrders.length === 0 ? (
+                <div className="py-12 text-center text-stone-400">
+                  <Clock className="w-12 h-12 mx-auto mb-2 text-stone-300 stroke-1" />
+                  <p className="font-bold text-sm text-stone-600">Aucune commande en attente</p>
+                  <p className="text-xs text-stone-400 mt-1 max-w-sm mx-auto">
+                    لا توجد أي طلبات معلقة حالياً. عندما يطلب منك الزبون الانتظار، اضغط على زر "En attente" لحفظ مكانه وخدمة الزبون التالي فوراً.
+                  </p>
+                </div>
+              ) : (
+                heldOrders.map((order, idx) => {
+                  const timeAgo = (() => {
+                    try {
+                      const diff = Math.floor((Date.now() - new Date(order.heldAt).getTime()) / 60000);
+                      if (diff < 1) return "À l'instant (الآن)";
+                      if (diff === 1) return "Il y a 1 min";
+                      return `Il y a ${diff} min`;
+                    } catch {
+                      return "";
+                    }
+                  })();
+
+                  const timeStr = (() => {
+                    try {
+                      return new Date(order.heldAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                    } catch {
+                      return "";
+                    }
+                  })();
+
+                  return (
+                    <div
+                      key={order.id}
+                      className="p-3.5 rounded-xl border border-stone-200 bg-white hover:border-amber-300 hover:shadow-md transition-all flex flex-col gap-2.5"
+                    >
+                      {/* Card Header */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="w-6 h-6 rounded-full bg-amber-100 text-amber-800 font-extrabold text-xs flex items-center justify-center shrink-0">
+                            {idx + 1}
+                          </span>
+                          <span className="font-extrabold text-sm text-stone-900">
+                            {order.label}
+                          </span>
+                          <span className="text-[11px] px-2 py-0.5 rounded-full font-bold bg-stone-100 text-stone-600 flex items-center gap-1">
+                            {order.orderType === "SUR_PLACE" ? (
+                              <>
+                                <UtensilsCrossed className="w-3 h-3 text-stone-500" />
+                                <span>Sur place</span>
+                              </>
+                            ) : order.orderType === "LIVRAISON" ? (
+                              <>
+                                <Bike className="w-3 h-3 text-blue-500" />
+                                <span>Livraison</span>
+                              </>
+                            ) : (
+                              <>
+                                <ShoppingBag className="w-3 h-3 text-emerald-500" />
+                                <span>À emporter</span>
+                              </>
+                            )}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1 text-[11px] text-stone-500 font-medium">
+                          <Clock className="w-3 h-3 text-stone-400" />
+                          <span>{timeAgo} ({timeStr})</span>
+                        </div>
+                      </div>
+
+                      {/* Items Preview */}
+                      <div className="bg-stone-50 rounded-lg p-2 text-xs text-stone-700 space-y-1">
+                        {order.cart.slice(0, 3).map((item, i) => (
+                          <div key={i} className="flex items-center justify-between">
+                            <span className="truncate pr-2">
+                              <strong className="text-stone-900">{item.quantity}x</strong>{" "}
+                              {item.name}
+                              {item.variant && ` (${item.variant})`}
+                              {item.multiParts && item.multiParts.length > 0 && ` [${item.multiParts.map(p => p.name).join(" / ")}]`}
+                            </span>
+                            <span className="text-stone-500 text-[11px] shrink-0 font-medium">
+                              {CurrencyUtil.formatDZD(item.unitPrice * item.quantity)}
+                            </span>
+                          </div>
+                        ))}
+                        {order.cart.length > 3 && (
+                          <div className="text-[10px] text-stone-400 italic pt-0.5">
+                            + {order.cart.length - 3} autre(s) article(s)...
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Card Footer */}
+                      <div className="flex items-center justify-between pt-1 border-t border-stone-100">
+                        <div className="text-xs">
+                          <span className="text-stone-500">Total : </span>
+                          <span className="font-extrabold text-sm text-[#E87524]">
+                            {CurrencyUtil.formatDZD(order.totalAmount)}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={(e) => handleDeleteHeldOrder(order.id, e)}
+                            className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                            title="Supprimer cette commande"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleResumeHeldOrder(order)}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer"
+                          >
+                            <Play className="w-3.5 h-3.5 fill-current" />
+                            <span>Reprendre (استرجاع)</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="px-5 py-3 border-t border-stone-200 bg-stone-50 flex items-center justify-between">
+              <span className="text-xs text-stone-500">
+                {heldOrders.length} commande{heldOrders.length > 1 ? "s" : ""} en attente
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowHeldOrdersModal(false)}
+                className="px-4 py-1.5 rounded-xl bg-stone-200 hover:bg-stone-300 text-stone-700 font-bold text-xs transition-colors"
+              >
+                Fermer (إغلاق)
               </button>
             </div>
           </div>
