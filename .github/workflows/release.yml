@@ -118,13 +118,22 @@ jobs:
           echo "TAURI_SIGNING_PRIVATE_KEY=$CLEAN_KEY" >> "$GITHUB_ENV"
           echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$CLEAN_PASS" >> "$GITHUB_ENV"
 
+      - name: Validate Release Secrets & Configuration
+        shell: bash
+        run: |
+          if [ -z "${{ secrets.AQUADRO_RELEASE_PAT || secrets.RELEASE_PAT }}" ]; then
+            echo "::warning::Neither AQUADRO_RELEASE_PAT nor RELEASE_PAT secret is set. Pushing releases to the target repository 'sigoulojia/aquadro-release' requires a Personal Access Token with repo (contents:write) permissions."
+          fi
+
       - name: Build Tauri Application & Release Artifacts
         uses: tauri-apps/tauri-action@v0
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.AQUADRO_RELEASE_PAT || secrets.RELEASE_PAT || secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ env.CLEAN_TAURI_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ env.CLEAN_TAURI_PRIVATE_KEY_PASSWORD }}
         with:
+          owner: sigoulojia
+          repo: aquadro-release
           tagName: v__VERSION__
           args: --target ${{ matrix.target }}
           releaseName: 'Aquadro POS Gourmet v__VERSION__'

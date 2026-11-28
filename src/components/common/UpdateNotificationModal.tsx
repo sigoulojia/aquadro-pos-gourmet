@@ -174,7 +174,7 @@ export const UpdateNotificationModal: React.FC = () => {
           {state.status === 'error' && (
             <div className="flex items-center gap-2">
               <a
-                href="https://github.com/sigoulojia/aquadro-pos-gourmet/releases/latest"
+                href="https://github.com/sigoulojia/aquadro-release/releases/latest"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="px-4 py-2.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-xl transition-colors flex items-center gap-1.5"
