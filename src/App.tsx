@@ -33,6 +33,7 @@ import { logger } from "./services/logger.service";
 import { LicenseActivationModal } from "./components/license/LicenseActivationModal";
 import { licenseService, LicenseStatusResponse } from "./services/license.service";
 import { db } from "./db/sqlite";
+import { cleanupBloatedLocalStorage, safeLocalStorageSet } from "./utils/storageSafety";
 
 export const AppContent: React.FC = () => {
   const [currentView, setCurrentView] = useState<NavView>("pos");
@@ -89,6 +90,7 @@ export const AppContent: React.FC = () => {
   }, [currentUser, currentView]);
 
   const handleAppReady = async () => {
+    cleanupBloatedLocalStorage();
     try {
       const completed = await db.isSetupCompleted();
       if (!completed) {
@@ -175,8 +177,8 @@ export const AppContent: React.FC = () => {
         <React.Suspense fallback={null}>
           <SetupWizard
             onComplete={() => {
-              localStorage.setItem("pizzeria_setup_completed", "true");
-              localStorage.setItem("aquadro_setup_completed", "true");
+              safeLocalStorageSet("pizzeria_setup_completed", "true");
+              safeLocalStorageSet("aquadro_setup_completed", "true");
               setShowSetup(false);
             }}
           />

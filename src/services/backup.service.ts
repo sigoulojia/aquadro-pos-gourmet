@@ -8,6 +8,7 @@ import { licenseService } from './license.service';
 import { SEED_ROLES, SEED_PERMISSIONS } from '../db/seed';
 import { SecurityUtil as PasswordPolicy } from '../core/security/security';
 import { SecurityUtil as HashUtil } from '../utils/security';
+import { cleanupBloatedLocalStorage, safeLocalStorageRemove, safeLocalStorageSet } from '../utils/storageSafety';
 
 export interface RuntimePathsInfo {
   app_data_dir: string;
@@ -682,8 +683,9 @@ export class BackupService {
 
     if (typeof localStorage !== 'undefined') {
       try {
-        localStorage.setItem('aquadro_last_backup_json', data);
-        localStorage.setItem('aquadro_last_backup_meta', JSON.stringify({
+        // Ne plus stocker l'intégralité du dump JSON dans localStorage (source majeure de saturation du quota WebView2)
+        safeLocalStorageRemove('aquadro_last_backup_json');
+        safeLocalStorageSet('aquadro_last_backup_meta', JSON.stringify({
           id: metadata.id,
           filename: metadata.filename,
           createdAt: metadata.createdAt,
@@ -1151,9 +1153,9 @@ export class BackupService {
         if (typeof localStorage !== 'undefined') {
           for (const [k, v] of Object.entries(previousLocalStorage)) {
             if (v === null) {
-              localStorage.removeItem(k);
+              safeLocalStorageRemove(k);
             } else {
-              localStorage.setItem(k, v);
+              safeLocalStorageSet(k, v);
             }
           }
         }
@@ -1239,9 +1241,9 @@ export class BackupService {
         if (typeof localStorage !== 'undefined') {
           for (const [k, v] of Object.entries(previousLocalStorage)) {
             if (v === null) {
-              localStorage.removeItem(k);
+              safeLocalStorageRemove(k);
             } else {
-              localStorage.setItem(k, v);
+              safeLocalStorageSet(k, v);
             }
           }
         }
@@ -1252,14 +1254,16 @@ export class BackupService {
 
     // Étape 3 : Appliquer la politique explicite pour les configurations applicatives hors-SQLite
     if (typeof localStorage !== 'undefined') {
+      cleanupBloatedLocalStorage();
+
       // 3a. Paramètres portables : appliquer si présents dans la sauvegarde, sinon supprimer les anciennes valeurs obsolètes
       for (const key of PORTABLE_APP_SETTINGS_KEYS) {
         if (isDisallowedSecurityOrLicenseKey(key)) continue;
         const val = validated.appSettings[key];
         if (typeof val === 'string' && !isDisallowedLicenseOrSecretValue(val)) {
-          localStorage.setItem(key, val);
+          safeLocalStorageSet(key, val);
         } else {
-          localStorage.removeItem(key);
+          safeLocalStorageRemove(key);
         }
       }
 
@@ -1273,7 +1277,7 @@ export class BackupService {
       ) {
         const currentLocalPrinter = localStorage.getItem('aquadro_selected_printer');
         if (!currentLocalPrinter || options?.overwriteDevicePrinter === true) {
-          localStorage.setItem('aquadro_selected_printer', backupPrinter);
+          safeLocalStorageSet('aquadro_selected_printer', backupPrinter);
         }
       }
 
@@ -1281,9 +1285,9 @@ export class BackupService {
       // - Garantir que la clé secrète locale de la base (`aquadro_db_secret_key`) n'est jamais écrasée
       if (previousLocalStorage['aquadro_db_secret_key'] !== undefined) {
         if (previousLocalStorage['aquadro_db_secret_key'] === null) {
-          localStorage.removeItem('aquadro_db_secret_key');
+          safeLocalStorageRemove('aquadro_db_secret_key');
         } else {
-          localStorage.setItem('aquadro_db_secret_key', previousLocalStorage['aquadro_db_secret_key']);
+          safeLocalStorageSet('aquadro_db_secret_key', previousLocalStorage['aquadro_db_secret_key']);
         }
       }
 
@@ -1296,16 +1300,16 @@ export class BackupService {
         const prevVal = previousLocalStorage[licKey];
         if (prevVal !== undefined) {
           if (prevVal === null) {
-            localStorage.removeItem(licKey);
+            safeLocalStorageRemove(licKey);
           } else {
-            localStorage.setItem(licKey, prevVal);
+            safeLocalStorageSet(licKey, prevVal);
           }
         }
       }
 
       // 3d. Verrouiller l'état de configuration initiale pour ne jamais rouvrir SetupWizard après restauration
-      localStorage.setItem('pizzeria_setup_completed', 'true');
-      localStorage.setItem('aquadro_setup_completed', 'true');
+      safeLocalStorageSet('pizzeria_setup_completed', 'true');
+      safeLocalStorageSet('aquadro_setup_completed', 'true');
     }
 
     db.markSetupVerifiedInMemory(true);

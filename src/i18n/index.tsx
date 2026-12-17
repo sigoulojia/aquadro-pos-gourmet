@@ -1,5 +1,6 @@
 import React, { createContext, useContext, ReactNode, useEffect } from 'react';
 import fr from './fr.json';
+import { safeLocalStorageSet } from '../utils/storageSafety';
 
 export type Language = 'fr' | 'ar';
 
@@ -23,7 +24,7 @@ export const I18nProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   useEffect(() => {
     document.documentElement.dir = 'ltr';
     document.documentElement.lang = language;
-    localStorage.setItem('aquadro_pos_lang', language);
+    safeLocalStorageSet('aquadro_pos_lang', language);
   }, [language]);
 
   const setLanguage = (lang: Language) => {

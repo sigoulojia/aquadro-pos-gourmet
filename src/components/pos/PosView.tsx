@@ -22,6 +22,7 @@ import { useAuth } from "../../hooks/useAuth";
 import { useToast } from "../common/Toast";
 import { Product, PaymentMethod, CashSession, Sale, Customer } from "../../types/database";
 import { CurrencyUtil } from "../../core/currency/currency";
+import { safeLocalStorageSet, safeSessionStorageSet } from "../../utils/storageSafety";
 import {
   Search,
   Plus,
@@ -125,7 +126,7 @@ export const PosView: React.FC = () => {
 
   // Sauvegarde automatique du panier courant
   useEffect(() => {
-    sessionStorage.setItem("pizzeria_current_cart", JSON.stringify(cart));
+    safeSessionStorageSet("pizzeria_current_cart", JSON.stringify(cart));
   }, [cart]);
 
   // Commandes en attente (Park/Hold orders)
@@ -140,9 +141,7 @@ export const PosView: React.FC = () => {
   const [showHeldOrdersModal, setShowHeldOrdersModal] = useState<boolean>(false);
 
   useEffect(() => {
-    try {
-      localStorage.setItem("pizzeria_held_orders", JSON.stringify(heldOrders));
-    } catch {}
+    safeLocalStorageSet("pizzeria_held_orders", JSON.stringify(heldOrders));
   }, [heldOrders]);
 
   // Modal de paiement

@@ -26,6 +26,7 @@ import { PizzaAvailabilityModal } from "./PizzaAvailabilityModal";
 import { recipeService, ProductIngredientStatus } from "../../services/recipe.service";
 import { logger } from "../../services/logger.service";
 import { useAuth } from "../../hooks/useAuth";
+import { compressImageFileToDataUrl } from "../../utils/storageSafety";
 
 export const ProductsView: React.FC = () => {
   const { user } = useAuth();
@@ -155,21 +156,20 @@ export const ProductsView: React.FC = () => {
     setShowAddModal(true);
   };
 
-  const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.size > 3 * 1024 * 1024) {
-        showToast("L'image est trop volumineuse (max 3 Mo)", "warning");
+      if (file.size > 5 * 1024 * 1024) {
+        showToast("L'image est trop volumineuse (max 5 Mo)", "warning");
         return;
       }
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === "string") {
-          setFormData(prev => ({ ...prev, image_url: reader.result as string }));
-          showToast("Photo du produit chargée avec succès", "info");
-        }
-      };
-      reader.readAsDataURL(file);
+      try {
+        const compressed = await compressImageFileToDataUrl(file, { maxDimension: 480, quality: 0.82 });
+        setFormData(prev => ({ ...prev, image_url: compressed }));
+        showToast("Photo du produit chargée avec succès", "info");
+      } catch {
+        showToast("Erreur lors du chargement de la photo", "error");
+      }
     }
   };
 

@@ -5,6 +5,7 @@ import { CurrencyUtil } from '../core/currency/currency';
 import { ZReportSummary } from './caisse.service';
 import { drawerLogService } from './drawerLog.service';
 import html2canvas from 'html2canvas';
+import { safeLocalStorageGet, safeLocalStorageRemove, safeLocalStorageSet, trimReceiptHistoryStorage } from '../utils/storageSafety';
 
 export interface PrinterConfig {
   paperWidth: '58mm' | '80mm';
@@ -482,6 +483,7 @@ export const DEFAULT_KITCHEN_TICKET_TEMPLATE_CONFIG: KitchenTicketTemplateConfig
 export class PrinterService {
   private static instance: PrinterService;
   private lastReceiptData: ReceiptPrintData | null = null;
+  private receiptMemoryCache = new Map<string, ReceiptPrintData>();
 
   private constructor() { }
 
@@ -524,7 +526,7 @@ export class PrinterService {
   public saveTemplateConfig(config: ReceiptTemplateConfig): void {
     if (typeof window !== 'undefined') {
       try {
-        localStorage.setItem('aquadro_receipt_template_config', JSON.stringify(config));
+        safeLocalStorageSet('aquadro_receipt_template_config', JSON.stringify(config));
         // Synchroniser également la largeur papier
         const pCfg = this.getConfig();
         if (config.paperWidth && config.paperWidth !== pCfg.paperWidth) {
@@ -562,7 +564,7 @@ export class PrinterService {
   public saveKitchenTemplateConfig(config: KitchenTicketTemplateConfig): void {
     if (typeof window !== 'undefined') {
       try {
-        localStorage.setItem('aquadro_kitchen_ticket_template_config', JSON.stringify(config));
+        safeLocalStorageSet('aquadro_kitchen_ticket_template_config', JSON.stringify(config));
       } catch (e) { }
     }
   }
@@ -599,7 +601,7 @@ export class PrinterService {
   public saveConfig(config: PrinterConfig): void {
     if (typeof window !== 'undefined') {
       try {
-        localStorage.setItem('aquadro_printer_config', JSON.stringify(config));
+        safeLocalStorageSet('aquadro_printer_config', JSON.stringify(config));
       } catch (e) { }
     }
   }
@@ -618,32 +620,57 @@ export class PrinterService {
     return null;
   }
 
-  // Archivage automatique pour réimpression fidèle depuis l'historique des ventes
+  // Archivage automatique borné pour réimpression fidèle depuis l'historique des ventes sans saturer localStorage
   public archiveReceipt(data: ReceiptPrintData): void {
     if (!data) return;
     this.lastReceiptData = data;
+
+    // Cache mémoire rapide (indexé par numéro de ticket et saleId pour la session active)
+    if (data.receiptNumber) {
+      this.receiptMemoryCache.delete(data.receiptNumber);
+      this.receiptMemoryCache.set(data.receiptNumber, data);
+    }
+    if ((data as any).saleId) {
+      const sId = String((data as any).saleId);
+      this.receiptMemoryCache.delete(sId);
+      this.receiptMemoryCache.set(sId, data);
+    }
+    while (this.receiptMemoryCache.size > 500) {
+      const oldestKey = this.receiptMemoryCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.receiptMemoryCache.delete(oldestKey);
+    }
+
     if (typeof window !== 'undefined') {
       try {
-        localStorage.setItem('aquadro_last_receipt', JSON.stringify(data));
-        if (data.receiptNumber) {
-          localStorage.setItem(`aquadro_receipt_${data.receiptNumber}`, JSON.stringify(data));
-        }
-        if ((data as any).saleId) {
-          localStorage.setItem(`aquadro_receipt_sale_${(data as any).saleId}`, JSON.stringify(data));
-        }
-        const histRaw = localStorage.getItem('aquadro_receipts_history');
+        safeLocalStorageSet('aquadro_last_receipt', JSON.stringify(data));
+
+        const histRaw = safeLocalStorageGet('aquadro_receipts_history');
         const history: Record<string, ReceiptPrintData> = histRaw ? JSON.parse(histRaw) : {};
-        if (data.receiptNumber) {
-          history[data.receiptNumber] = data;
+
+        // Une seule entrée canonique par ticket pour éviter de doubler le volume stocké
+        const primaryKey = data.receiptNumber || String((data as any).saleId || '');
+        if (primaryKey) {
+          if (history[primaryKey]) {
+            delete history[primaryKey];
+          }
+          // Supprimer aussi un éventuel doublon sous saleId issu d'anciennes versions
+          const saleId = (data as any).saleId ? String((data as any).saleId) : '';
+          if (saleId && saleId !== primaryKey && history[saleId]) {
+            delete history[saleId];
+          }
+          history[primaryKey] = data;
         }
-        if ((data as any).saleId) {
-          history[(data as any).saleId] = data;
-        }
+
+        // Nettoyage strict des entrées les plus anciennes (plafond 25 tickets récents en localStorage)
         const keys = Object.keys(history);
-        if (keys.length > 200) {
-          delete history[keys[0]];
+        while (keys.length > 25) {
+          const oldest = keys.shift();
+          if (oldest) delete history[oldest];
         }
-        localStorage.setItem('aquadro_receipts_history', JSON.stringify(history));
+
+        safeLocalStorageSet('aquadro_receipts_history', JSON.stringify(history));
+        trimReceiptHistoryStorage(25);
       } catch (e) { }
     }
   }
@@ -651,24 +678,40 @@ export class PrinterService {
   // Récupération du reçu original avec tous ses suppléments et recettes
   public getArchivedReceipt(key: string): ReceiptPrintData | null {
     if (!key) return null;
+
+    const memHit = this.receiptMemoryCache.get(key);
+    if (memHit) return memHit;
+
+    if (
+      this.lastReceiptData &&
+      (this.lastReceiptData.receiptNumber === key || (this.lastReceiptData as any).saleId === key)
+    ) {
+      return this.lastReceiptData;
+    }
+
     if (typeof window !== 'undefined') {
       try {
-        const byRec = localStorage.getItem(`aquadro_receipt_${key}`);
-        if (byRec) return JSON.parse(byRec);
-
-        const bySale = localStorage.getItem(`aquadro_receipt_sale_${key}`);
-        if (bySale) return JSON.parse(bySale);
-
-        const histRaw = localStorage.getItem('aquadro_receipts_history');
+        const histRaw = safeLocalStorageGet('aquadro_receipts_history');
         if (histRaw) {
           const history: Record<string, ReceiptPrintData> = JSON.parse(histRaw);
           if (history[key]) return history[key];
+          for (const v of Object.values(history)) {
+            if (v && (v.receiptNumber === key || (v as any).saleId === key)) {
+              return v;
+            }
+          }
           for (const [k, v] of Object.entries(history)) {
-            if (k.includes(key) || key.includes(k) || (v as any).saleId === key) {
+            if (k.includes(key) || key.includes(k)) {
               return v;
             }
           }
         }
+
+        const byRec = safeLocalStorageGet(`aquadro_receipt_${key}`);
+        if (byRec) return JSON.parse(byRec);
+
+        const bySale = safeLocalStorageGet(`aquadro_receipt_sale_${key}`);
+        if (bySale) return JSON.parse(bySale);
       } catch (e) { }
     }
     return null;
@@ -1436,9 +1479,9 @@ export class PrinterService {
     if (typeof window !== 'undefined') {
       try {
         if (name && name.trim()) {
-          localStorage.setItem('aquadro_selected_printer', name.trim());
+          safeLocalStorageSet('aquadro_selected_printer', name.trim());
         } else {
-          localStorage.removeItem('aquadro_selected_printer');
+          safeLocalStorageRemove('aquadro_selected_printer');
         }
       } catch (e) { }
     }

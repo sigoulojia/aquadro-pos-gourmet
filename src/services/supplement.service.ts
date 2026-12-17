@@ -3,6 +3,7 @@
 
 import { db } from '../db/sqlite';
 import { recipeService } from './recipe.service';
+import { safeLocalStorageGet, safeLocalStorageSet } from '../utils/storageSafety';
 
 export interface PizzaSupplement {
   id: string;
@@ -96,17 +97,17 @@ export class SupplementService {
     await this.ensureTable();
 
     // Migration automatique unique : purger les anciens suppléments de démonstration
-    if (typeof localStorage !== 'undefined' && !localStorage.getItem('pizzeria_defaults_cleaned_v1_0_2')) {
-      localStorage.setItem('pizzeria_defaults_cleaned_v1_0_2', 'true');
+    if (typeof localStorage !== 'undefined' && !safeLocalStorageGet('pizzeria_defaults_cleaned_v1_0_2')) {
+      safeLocalStorageSet('pizzeria_defaults_cleaned_v1_0_2', 'true');
       try {
         for (const legacyId of LEGACY_DEFAULT_SUPPLEMENT_IDS) {
           await db.execute('DELETE FROM pizza_supplements WHERE id = ?', [legacyId]);
         }
-        const saved = localStorage.getItem('pizzeria_pizza_supplements');
+        const saved = safeLocalStorageGet('pizzeria_pizza_supplements');
         if (saved) {
           const parsed: PizzaSupplement[] = JSON.parse(saved);
           const filtered = parsed.filter(s => !LEGACY_DEFAULT_SUPPLEMENT_IDS.includes(s.id));
-          localStorage.setItem('pizzeria_pizza_supplements', JSON.stringify(filtered));
+          safeLocalStorageSet('pizzeria_pizza_supplements', JSON.stringify(filtered));
         }
       } catch {}
     }
@@ -165,7 +166,7 @@ export class SupplementService {
         });
         this.supplementsCache = normalized;
         if (typeof localStorage !== 'undefined') {
-          localStorage.setItem('pizzeria_pizza_supplements', JSON.stringify(normalized));
+          safeLocalStorageSet('pizzeria_pizza_supplements', JSON.stringify(normalized));
         }
         return normalized;
       }
@@ -275,7 +276,7 @@ export class SupplementService {
 
     this.supplementsCache = list;
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('pizzeria_pizza_supplements', JSON.stringify(list));
+      safeLocalStorageSet('pizzeria_pizza_supplements', JSON.stringify(list));
       window.dispatchEvent(new Event('supplements_updated'));
     }
   }
@@ -371,7 +372,7 @@ export class SupplementService {
     this.supplementsCache = all;
 
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('pizzeria_pizza_supplements', JSON.stringify(all));
+      safeLocalStorageSet('pizzeria_pizza_supplements', JSON.stringify(all));
       window.dispatchEvent(new Event('supplements_updated'));
     }
 
@@ -401,7 +402,7 @@ export class SupplementService {
     const all = await this.getSupplements(true);
     this.supplementsCache = all;
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('pizzeria_pizza_supplements', JSON.stringify(all));
+      safeLocalStorageSet('pizzeria_pizza_supplements', JSON.stringify(all));
       window.dispatchEvent(new Event('supplements_updated'));
     }
   }
@@ -432,7 +433,7 @@ export class SupplementService {
     const all = await this.getSupplements(true);
     this.supplementsCache = all;
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('pizzeria_pizza_supplements', JSON.stringify(all));
+      safeLocalStorageSet('pizzeria_pizza_supplements', JSON.stringify(all));
       window.dispatchEvent(new Event('supplements_updated'));
     }
   }
@@ -474,7 +475,7 @@ export class SupplementService {
     const all = await this.getSupplements(true);
     this.supplementsCache = all;
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('pizzeria_pizza_supplements', JSON.stringify(all));
+      safeLocalStorageSet('pizzeria_pizza_supplements', JSON.stringify(all));
       window.dispatchEvent(new Event('supplements_updated'));
     }
   }
@@ -515,7 +516,7 @@ export class SupplementService {
     const all = await this.getSupplements(true);
     this.supplementsCache = all;
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('pizzeria_pizza_supplements', JSON.stringify(all));
+      safeLocalStorageSet('pizzeria_pizza_supplements', JSON.stringify(all));
       window.dispatchEvent(new Event('supplements_updated'));
     }
   }
@@ -529,7 +530,7 @@ export class SupplementService {
     this.supplementsCache = nextList;
 
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('pizzeria_pizza_supplements', JSON.stringify(nextList));
+      safeLocalStorageSet('pizzeria_pizza_supplements', JSON.stringify(nextList));
       window.dispatchEvent(new Event('supplements_updated'));
     }
   }
@@ -550,7 +551,7 @@ export class SupplementService {
     this.supplementsCache = nextList;
 
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('pizzeria_pizza_supplements', JSON.stringify(nextList));
+      safeLocalStorageSet('pizzeria_pizza_supplements', JSON.stringify(nextList));
       window.dispatchEvent(new Event('supplements_updated'));
     }
   }
@@ -566,7 +567,7 @@ export class SupplementService {
 
     this.supplementsCache = [];
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('pizzeria_pizza_supplements', JSON.stringify([]));
+      safeLocalStorageSet('pizzeria_pizza_supplements', JSON.stringify([]));
       window.dispatchEvent(new Event('supplements_updated'));
     }
   }

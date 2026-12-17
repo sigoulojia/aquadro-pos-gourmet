@@ -6,6 +6,7 @@ import { User, UserRole, Store } from '../types/database';
 import { SecurityUtil } from '../core/security/security';
 import { SecurityUtil as HashUtil } from '../utils/security';
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
+import { safeLocalStorageSet } from '../utils/storageSafety';
 
 const isTauri = typeof window !== 'undefined' && typeof (window as any).__TAURI_INTERNALS__?.invoke === 'function';
 
@@ -260,8 +261,8 @@ async function executeSafeSetupUpsert(
   }
 
   if (typeof localStorage !== 'undefined') {
-    localStorage.setItem('pizzeria_setup_completed', 'true');
-    localStorage.setItem('aquadro_setup_completed', 'true');
+    safeLocalStorageSet('pizzeria_setup_completed', 'true');
+    safeLocalStorageSet('aquadro_setup_completed', 'true');
   }
   db.markSetupVerifiedInMemory(true);
 }
@@ -321,7 +322,7 @@ async function invoke(cmd: string, args?: any): Promise<any> {
         }
       }
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('aquadro_db_secret_key', trimmedSecret);
+        safeLocalStorageSet('aquadro_db_secret_key', trimmedSecret);
       }
       return {};
     }
@@ -667,7 +668,7 @@ export class AuthService {
       this.sessionToken = response.token;
       this.currentUser = response.user;
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('aquadro_session_token', response.token);
+        safeLocalStorageSet('aquadro_session_token', response.token);
       }
       this.notify();
       return response.user;

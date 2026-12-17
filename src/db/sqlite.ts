@@ -5,6 +5,7 @@
 // Cette passerelle sera supprimée lors de l'intégration IPC finale.
 
 import { appDataDir, join } from '@tauri-apps/api/path';
+import { safeLocalStorageRemove, safeLocalStorageSet } from '../utils/storageSafety';
 import {
   SEED_STORE,
   SEED_ROLES,
@@ -130,7 +131,7 @@ class MemorySQLiteEngine {
     }
     try {
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('pizzeria_pos_db', JSON.stringify(this.tables));
+        safeLocalStorageSet('pizzeria_pos_db', JSON.stringify(this.tables));
       }
     } catch {
       // Ignorer
@@ -802,8 +803,8 @@ export class DatabaseService {
     // le Setup est terminé : synchroniser les drapeaux et ne jamais relancer l'assistant d'installation.
     if (dbConfigured) {
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('pizzeria_setup_completed', 'true');
-        localStorage.setItem('aquadro_setup_completed', 'true');
+        safeLocalStorageSet('pizzeria_setup_completed', 'true');
+        safeLocalStorageSet('aquadro_setup_completed', 'true');
       }
       memoryDb.setupVerifiedInMemory = true;
       return true;
@@ -812,8 +813,8 @@ export class DatabaseService {
     // Si la base ne contient aucun magasin/utilisateur configuré (uniquement vide ou seed non configuré),
     // nettoyer tout drapeau localStorage obsolète et signaler que le Setup n'est pas terminé.
     if (typeof localStorage !== 'undefined') {
-      localStorage.removeItem('pizzeria_setup_completed');
-      localStorage.removeItem('aquadro_setup_completed');
+      safeLocalStorageRemove('pizzeria_setup_completed');
+      safeLocalStorageRemove('aquadro_setup_completed');
     }
     return false;
   }

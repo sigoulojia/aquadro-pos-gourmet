@@ -8,6 +8,7 @@ import { authService } from '../../services/auth.service';
 import { backupService } from '../../services/backup.service';
 import { db } from '../../db/sqlite';
 import { AlgeriaCities } from '../../data/AlgeriaCities';
+import { compressImageFileToDataUrl, safeLocalStorageSet, saveStoreLogoSafely } from '../../utils/storageSafety';
 import {
   Building2,
   FileSpreadsheet,
@@ -73,8 +74,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
     db.isSetupCompleted()
       .then(alreadyConfigured => {
         if (mounted && alreadyConfigured && authService.getCurrentUser()?.role !== 'owner') {
-          localStorage.setItem('aquadro_setup_completed', 'true');
-          localStorage.setItem('pizzeria_setup_completed', 'true');
+          safeLocalStorageSet('aquadro_setup_completed', 'true');
+          safeLocalStorageSet('pizzeria_setup_completed', 'true');
           onComplete();
         }
       })
@@ -155,8 +156,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
         fromSetup: true,
         newOwnerPin: restoreNewPin
       });
-      localStorage.setItem('aquadro_setup_completed', 'true');
-      localStorage.setItem('pizzeria_setup_completed', 'true');
+      safeLocalStorageSet('aquadro_setup_completed', 'true');
+      safeLocalStorageSet('pizzeria_setup_completed', 'true');
       onComplete();
     } catch (err: any) {
       setRestorePinError(err?.message || 'Erreur lors de la restauration.');
@@ -228,8 +229,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
       // si oui, basculer directement vers l'écran de connexion normal sans écraser la base.
       const alreadyConfigured = await db.isSetupCompleted();
       if (alreadyConfigured && authService.getCurrentUser()?.role !== 'owner') {
-        localStorage.setItem('aquadro_setup_completed', 'true');
-        localStorage.setItem('pizzeria_setup_completed', 'true');
+        safeLocalStorageSet('aquadro_setup_completed', 'true');
+        safeLocalStorageSet('pizzeria_setup_completed', 'true');
         onComplete();
         return;
       }
@@ -261,13 +262,12 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
         console.warn('Keyring non disponible, sauvegarde locale:', keyringErr);
       }
       if (generatedDbSecret) {
-        localStorage.setItem('aquadro_db_secret_key', generatedDbSecret);
+        safeLocalStorageSet('aquadro_db_secret_key', generatedDbSecret);
       }
 
       // Sauvegarder le logo du magasin s'il a été sélectionné
       if (logo) {
-        localStorage.setItem('aquadro_store_logo', logo);
-        localStorage.setItem('pizzeria_store_logo', logo);
+        saveStoreLogoSafely(logo);
         window.dispatchEvent(new Event('store_logo_updated'));
       }
 
@@ -277,8 +277,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
       // 3. Connexion automatique pour ne pas avoir à retaper le PIN
       await authService.loginWithPin(pin);
 
-      localStorage.setItem('aquadro_setup_completed', 'true');
-      localStorage.setItem('pizzeria_setup_completed', 'true');
+      safeLocalStorageSet('aquadro_setup_completed', 'true');
+      safeLocalStorageSet('pizzeria_setup_completed', 'true');
       onComplete();
     } catch (err: any) {
       setErrorMessage(`Erreur d'initialisation : ${err}`);
@@ -472,12 +472,13 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
                 <input
                   type="file"
                   accept="image/*"
-                  onChange={e => {
+                  onChange={async e => {
                     const file = e.target.files?.[0];
                     if (file) {
-                      const reader = new FileReader();
-                      reader.onloadend = () => setLogo(reader.result as string);
-                      reader.readAsDataURL(file);
+                      try {
+                        const compressed = await compressImageFileToDataUrl(file, { maxDimension: 360, quality: 0.85 });
+                        setLogo(compressed);
+                      } catch {}
                     }
                   }}
                   className="w-full text-xs text-gray-700 file:mr-4 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-[#E87524] hover:file:bg-blue-100"

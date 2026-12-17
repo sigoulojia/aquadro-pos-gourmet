@@ -2,6 +2,7 @@
 // Enregistre chaque impulsion électrique RJ11 (manuelle, encaissement, test) avec horodatage et utilisateur responsable
 
 import { db } from '../db/sqlite';
+import { safeLocalStorageSet } from '../utils/storageSafety';
 
 export interface DrawerLogEntry {
   id: string;
@@ -111,8 +112,8 @@ export class DrawerLogService {
 
   public setDrawerEnabled(enabled: boolean): void {
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('aquadro_drawer_enabled', enabled ? 'true' : 'false');
-      localStorage.setItem('aquadro_allow_manual_drawer', enabled ? 'true' : 'false');
+      safeLocalStorageSet('aquadro_drawer_enabled', enabled ? 'true' : 'false');
+      safeLocalStorageSet('aquadro_allow_manual_drawer', enabled ? 'true' : 'false');
       window.dispatchEvent(new Event('drawer_setting_changed'));
     }
   }

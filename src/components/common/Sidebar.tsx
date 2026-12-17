@@ -27,6 +27,7 @@ import { useI18n } from "../../i18n";
 import { storeNeedsService } from "../../services/storeNeeds.service";
 import { db } from "../../db/sqlite";
 import { APP_VERSION } from "../../constants/app";
+import { compressImageFileToDataUrl, saveStoreLogoSafely } from "../../utils/storageSafety";
 
 export type NavView =
   | "pos"
@@ -60,21 +61,16 @@ const SidebarComponent: React.FC<SidebarProps> = ({ currentView, onNavigate }) =
   const [pendingNeedsCount, setPendingNeedsCount] = useState<number>(0);
   const logoInputRef = React.useRef<HTMLInputElement>(null);
 
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 3 * 1024 * 1024) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        const base64 = reader.result;
-        setStoreLogo(base64);
-        localStorage.setItem('aquadro_store_logo', base64);
-        localStorage.setItem('pizzeria_store_logo', base64);
-        window.dispatchEvent(new Event('store_logo_updated'));
-      }
-    };
-    reader.readAsDataURL(file);
+    if (file.size > 5 * 1024 * 1024) return;
+    try {
+      const base64 = await compressImageFileToDataUrl(file, { maxDimension: 360, quality: 0.85 });
+      setStoreLogo(base64);
+      saveStoreLogoSafely(base64);
+      window.dispatchEvent(new Event('store_logo_updated'));
+    } catch {}
   };
 
   // Synchronisation dynamique du logo en temps réel

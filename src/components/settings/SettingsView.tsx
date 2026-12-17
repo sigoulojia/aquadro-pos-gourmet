@@ -8,6 +8,7 @@ import { syncService } from '../../services/sync.service';
 import { authService } from '../../services/auth.service';
 import { db } from '../../db/sqlite';
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
+import { compressImageFileToDataUrl, safeLocalStorageSet, saveStoreLogoSafely } from '../../utils/storageSafety';
 
 const isTauri = typeof window !== 'undefined' && typeof (window as any).__TAURI_INTERNALS__?.invoke === 'function';
 
@@ -263,7 +264,7 @@ export const SettingsView: React.FC = () => {
           updated_at: new Date().toISOString()
         }
       });
-      localStorage.setItem('pizzeria_delivery_fee', defaultDeliveryFee.toString());
+      safeLocalStorageSet('pizzeria_delivery_fee', defaultDeliveryFee.toString());
       showToast('Configuration magasin enregistrée avec succès', 'success');
     } catch (err: any) {
       showToast(`Erreur : ${err.message}`, 'error');
@@ -417,20 +418,23 @@ export const SettingsView: React.FC = () => {
     }
   };
 
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const base64 = event.target?.result as string;
+    try {
+      const base64 = await compressImageFileToDataUrl(file, { maxDimension: 360, quality: 0.85 });
       setStoreLogo(base64);
-      localStorage.setItem('aquadro_store_logo', base64);
-      localStorage.setItem('pizzeria_store_logo', base64);
+      const ok = saveStoreLogoSafely(base64);
       window.dispatchEvent(new Event('store_logo_updated'));
-      showToast('Logo du magasin mis à jour', 'success');
-    };
-    reader.readAsDataURL(file);
+      if (ok) {
+        showToast('Logo du magasin mis à jour', 'success');
+      } else {
+        showToast('Image trop volumineuse pour le stockage local, veuillez choisir une image plus légère', 'warning');
+      }
+    } catch {
+      showToast('Erreur lors du chargement du logo', 'error');
+    }
   };
 
   const handleFullFactoryReset = async () => {

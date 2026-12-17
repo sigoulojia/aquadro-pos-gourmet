@@ -8,6 +8,7 @@ import { caisseService } from './caisse.service';
 import { CurrencyUtil } from '../core/currency/currency';
 import { recipeService } from './recipe.service';
 import { supplementService } from './supplement.service';
+import { getLocalStorageKeys, safeLocalStorageGet, safeLocalStorageRemove, safeLocalStorageSet } from '../utils/storageSafety';
 
 export interface ProcessRefundPayload {
   saleId: string;
@@ -29,6 +30,7 @@ export interface ProcessRefundPayload {
 
 export class SalesService {
   private static instance: SalesService;
+  private dailyOrderCounterMemory: Record<string, number> = {};
 
   private constructor() {}
 
@@ -116,10 +118,22 @@ export class SalesService {
     } catch (e) {
       console.warn('Erreur comptage ventes du jour pour le numéro de ticket:', e);
     }
-    const rawVal = localStorage.getItem(localKey);
+
+    const rawVal = safeLocalStorageGet(localKey);
     const localVal = (rawVal && !isNaN(Number(rawVal))) ? Number(rawVal) : 0;
-    const nextNum = Math.max(countInDb, localVal) + 1;
-    localStorage.setItem(localKey, nextNum.toString());
+    const memVal = this.dailyOrderCounterMemory[todayPrefix] || 0;
+    const nextNum = Math.max(countInDb, localVal, memVal) + 1;
+    this.dailyOrderCounterMemory[todayPrefix] = nextNum;
+
+    // Purger les compteurs journaliers des jours précédents pour éviter toute accumulation
+    for (const k of getLocalStorageKeys()) {
+      if (k.startsWith('pizzeria_daily_order_counter_') && k !== localKey) {
+        safeLocalStorageRemove(k);
+      }
+    }
+
+    // Sauvegarde résiliente (ne lève jamais QuotaExceededError même si le stockage WebView est plein)
+    safeLocalStorageSet(localKey, nextNum.toString(), { keepDailyCounterKey: localKey });
     return nextNum;
   }
 

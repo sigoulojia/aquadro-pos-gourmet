@@ -3,6 +3,7 @@
 // et en initialisant un nouveau dossier propre pour éviter tout mélange de rapports, logs et transactions.
 
 import { db } from '../db/sqlite';
+import { safeLocalStorageSet } from '../utils/storageSafety';
 
 export interface UsageSessionInfo {
   id: string;
@@ -144,7 +145,7 @@ export class UsageSessionService {
       startedAt: now.toISOString()
     };
     if (typeof window !== 'undefined') {
-      localStorage.setItem('aquadro_active_usage_session', JSON.stringify(activeMeta));
+      safeLocalStorageSet('aquadro_active_usage_session', JSON.stringify(activeMeta));
     }
 
     return sessionResult;
@@ -207,7 +208,7 @@ export class UsageSessionService {
             startedAt: currentMeta.startedAt || nativeInfo.created_at || new Date().toISOString()
           };
           if (typeof window !== 'undefined') {
-            localStorage.setItem('aquadro_active_usage_session', JSON.stringify(updated));
+            safeLocalStorageSet('aquadro_active_usage_session', JSON.stringify(updated));
           }
           return updated;
         }

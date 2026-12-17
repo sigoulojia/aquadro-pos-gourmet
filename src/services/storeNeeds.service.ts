@@ -3,6 +3,7 @@
 // et permet au propriétaire (Owner) de savoir exactement quoi acheter pour le réapprovisionnement.
 
 import { db } from '../db/sqlite';
+import { safeLocalStorageSet } from '../utils/storageSafety';
 
 export interface StoreNeed {
   id: string;
@@ -61,7 +62,7 @@ export class StoreNeedsService {
           const rawList: StoreNeed[] = JSON.parse(saved);
           const list = rawList.filter(n => !n.id.startsWith('need-demo'));
           if (list.length !== rawList.length) {
-            localStorage.setItem('pizzeria_store_needs', JSON.stringify(list));
+            safeLocalStorageSet('pizzeria_store_needs', JSON.stringify(list));
           }
           if (statusFilter === 'ALL') return list;
           return list.filter(n => n.status === statusFilter);
@@ -134,7 +135,7 @@ export class StoreNeedsService {
     const all = await this.getNeeds('ALL');
     const nextList = all.filter(n => n.id !== id);
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('pizzeria_store_needs', JSON.stringify(nextList));
+      safeLocalStorageSet('pizzeria_store_needs', JSON.stringify(nextList));
       window.dispatchEvent(new Event('store_needs_updated'));
     }
   }
@@ -162,7 +163,7 @@ export class StoreNeedsService {
 
   private async saveAll(list: StoreNeed[]): Promise<void> {
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('pizzeria_store_needs', JSON.stringify(list));
+      safeLocalStorageSet('pizzeria_store_needs', JSON.stringify(list));
       window.dispatchEvent(new Event('store_needs_updated'));
     }
 
