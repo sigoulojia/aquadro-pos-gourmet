@@ -118,22 +118,58 @@ jobs:
           echo "TAURI_SIGNING_PRIVATE_KEY=$CLEAN_KEY" >> "$GITHUB_ENV"
           echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$CLEAN_PASS" >> "$GITHUB_ENV"
 
-      - name: Validate Release Secrets & Configuration
+      - name: Resolve Target Release Repository
+        id: release_target
         shell: bash
+        env:
+          EXT_TOKEN: ${{ secrets.AQUADRO_RELEASE_PAT || secrets.RELEASE_PAT }}
         run: |
-          if [ -z "${{ secrets.AQUADRO_RELEASE_PAT || secrets.RELEASE_PAT }}" ]; then
-            echo "::warning::Neither AQUADRO_RELEASE_PAT nor RELEASE_PAT secret is set. Pushing releases to the target repository 'sigoulojia/aquadro-release' requires a Personal Access Token with repo (contents:write) permissions."
+          TARGET_OWNER="sigoulojia"
+          TARGET_REPO="aquadro-release"
+          USE_EXTERNAL="false"
+
+          if [ -n "$EXT_TOKEN" ]; then
+            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+              -H "Authorization: Bearer ${EXT_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${TARGET_OWNER}/${TARGET_REPO}")
+            if [ "$HTTP_CODE" = "200" ]; then
+              BRANCHES_JSON=$(curl -s \
+                -H "Authorization: Bearer ${EXT_TOKEN}" \
+                -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/${TARGET_OWNER}/${TARGET_REPO}/branches?per_page=1")
+              if printf '%s' "$BRANCHES_JSON" | grep -q '"name"'; then
+                USE_EXTERNAL="true"
+                echo "Publishing release to external repository ${TARGET_OWNER}/${TARGET_REPO}"
+              else
+                echo "::warning::Target repository '${TARGET_OWNER}/${TARGET_REPO}' has no commits/branches yet. Falling back to '${GITHUB_REPOSITORY}'."
+              fi
+            else
+              echo "::warning::Target repository '${TARGET_OWNER}/${TARGET_REPO}' returned HTTP ${HTTP_CODE}. Falling back to '${GITHUB_REPOSITORY}'."
+            fi
+          else
+            echo "::warning::Neither AQUADRO_RELEASE_PAT nor RELEASE_PAT secret is set. Falling back to '${GITHUB_REPOSITORY}'."
+          fi
+
+          if [ "$USE_EXTERNAL" = "true" ]; then
+            echo "owner=${TARGET_OWNER}" >> "$GITHUB_OUTPUT"
+            echo "repo=${TARGET_REPO}" >> "$GITHUB_OUTPUT"
+            echo "use_external_pat=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "owner=${GITHUB_REPOSITORY%/*}" >> "$GITHUB_OUTPUT"
+            echo "repo=${GITHUB_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+            echo "use_external_pat=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build Tauri Application & Release Artifacts
         uses: tauri-apps/tauri-action@v0
         env:
-          GITHUB_TOKEN: ${{ secrets.AQUADRO_RELEASE_PAT || secrets.RELEASE_PAT || secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ steps.release_target.outputs.use_external_pat == 'true' && secrets.AQUADRO_RELEASE_PAT || steps.release_target.outputs.use_external_pat == 'true' && secrets.RELEASE_PAT || secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ env.CLEAN_TAURI_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ env.CLEAN_TAURI_PRIVATE_KEY_PASSWORD }}
         with:
-          owner: sigoulojia
-          repo: aquadro-release
+          owner: ${{ steps.release_target.outputs.owner }}
+          repo: ${{ steps.release_target.outputs.repo }}
           tagName: v__VERSION__
           args: --target ${{ matrix.target }}
           releaseName: 'Aquadro POS Gourmet v__VERSION__'
